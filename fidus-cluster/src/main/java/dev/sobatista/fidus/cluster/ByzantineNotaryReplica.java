@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * One notary replica: a local {@link SingleNotary} (its own state and signing key) wrapped in Byzantine reliable
@@ -24,6 +25,7 @@ public final class ByzantineNotaryReplica {
     private final String id;
     private final Quorums quorums;
     private final UserDirectory directory;
+    private final Set<String> replicaIds;
     private final SingleNotary notary;
 
     private InProcessNetwork net;
@@ -35,8 +37,10 @@ public final class ByzantineNotaryReplica {
     private final Map<String, NotaryException.Reason> failures = new HashMap<>();
 
     public ByzantineNotaryReplica(String id, PrivateKey key, UserDirectory directory,
-                                  Map<String, String> initialOwners, TransactionLog log, Quorums quorums) {
+                                  Set<String> replicaIds, Map<String, String> initialOwners,
+                                  TransactionLog log, Quorums quorums) {
         this.id = id;
+        this.replicaIds = Set.copyOf(replicaIds);
         this.quorums = quorums;
         this.directory = directory;
         this.notary = new SingleNotary(id, key, directory, initialOwners, log);
@@ -139,6 +143,7 @@ public final class ByzantineNotaryReplica {
     boolean writeBack(GoodState value, List<Signed<GoodState>> certificate) {
         long valid = certificate.stream()
                 .filter(s -> value.equals(s.payload()))
+                .filter(s -> replicaIds.contains(s.signerId())) // only configured replicas vote, never users
                 .filter(s -> directory.lookup(s.signerId()).map(s::verify).orElse(false))
                 .map(Signed::signerId)
                 .distinct()

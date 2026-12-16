@@ -5,6 +5,10 @@ All notable changes to Fidus are documented here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Security
+- Quorums now count only signatures from the configured replica set. Previously any key in the shared `UserDirectory`
+  (including user keys) could vote, so colluding users could forge a `GoodState` read quorum / write-back certificate.
+  `ByzantineNotaryReplica` and `ByzantineNotaryCluster` constructors take the replica id set (fleet F-3103).
 ### Changed
 - Dependency updates move from Dependabot to self-hosted Renovate (`renovate.json`, weekly grouped PRs; GitHub Dependabot
   security alerts stay on).

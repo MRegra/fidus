@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import dev.sobatista.fidus.log.InMemoryTransactionLog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -63,5 +65,60 @@ class ByzantineNotaryClusterTest {
         rs.get(3).makeByzantine(ByzantineFault.SILENT);
 
         assertThrows(QuorumException.class, () -> c.intentionToSell(fx.sell("alice", "G1", 1), "N0"));
+    }
+
+    // ---- only the configured replica set may vote; user keys in the shared directory never count ----
+
+    private static final List<String> USERS = List.of("u0", "u1", "u2", "u3");
+
+    /** A "cluster" whose members sign as users: the directory knows them, but they are not configured replicas. */
+    private ByzantineNotaryCluster clusterOfUserKeys() {
+        ClusterFixtures f = new ClusterFixtures(4, "alice", "u0", "u1", "u2", "u3");
+        List<ByzantineNotaryReplica> rs = new ArrayList<>();
+        for (String u : USERS) {
+            rs.add(new ByzantineNotaryReplica(u, f.priv(u), f.directory, Set.copyOf(f.replicaIds), OWNERS,
+                    new InMemoryTransactionLog(), f.quorums()));
+        }
+        fxForUserCluster = f;
+        return new ByzantineNotaryCluster(f.quorums(), f.directory, Set.copyOf(f.replicaIds), rs);
+    }
+
+    private ClusterFixtures fxForUserCluster;
+
+    @Test
+    void readQuorumOfUserKeysIsRejected() {
+        ByzantineNotaryCluster c = clusterOfUserKeys();
+        assertThrows(QuorumException.class, () -> c.stateOfGood(fxForUserCluster.state("alice", "G1", 1)));
+    }
+
+    @Test
+    void writeQuorumOfUserKeysIsRejected() {
+        ByzantineNotaryCluster c = clusterOfUserKeys();
+        assertThrows(QuorumException.class, () -> c.intentionToSell(fxForUserCluster.sell("alice", "G1", 1), "u0"));
+    }
+
+    @Test
+    void writeBackCertificateSignedByUsersIsRefused() {
+        ByzantineNotaryCluster c = fx.cluster(OWNERS);
+        ByzantineNotaryReplica victim = new ArrayList<>(c.replicas()).get(0);
+        GoodState forged = new GoodState("G1", "carol", false, 99);
+        List<Signed<GoodState>> certificate = new ArrayList<>();
+        for (String u : List.of("alice", "bob", "carol")) {
+            certificate.add(Signed.sign(forged, u, fx.priv(u)));
+        }
+        // quorums.read() == 3 distinct, directory-verified signers, but none is a replica
+        assertEquals(false, victim.writeBack(forged, certificate));
+    }
+
+    @Test
+    void writeBackCertificateSignedByReplicasIsAccepted() throws Exception {
+        ByzantineNotaryCluster c = fx.cluster(OWNERS);
+        List<ByzantineNotaryReplica> rs = new ArrayList<>(c.replicas());
+        GoodState newer = new GoodState("G1", "bob", false, 99);
+        List<Signed<GoodState>> certificate = new ArrayList<>();
+        for (String r : List.of("N0", "N1", "N2")) {
+            certificate.add(Signed.sign(newer, r, fx.priv(r)));
+        }
+        assertEquals(true, rs.get(3).writeBack(newer, certificate));
     }
 }

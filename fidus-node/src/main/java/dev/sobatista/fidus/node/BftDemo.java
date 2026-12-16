@@ -17,6 +17,7 @@ import dev.sobatista.fidus.model.GoodState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * An in-process showcase: four notary replicas agree on an ownership transfer while one of them is Byzantine
@@ -40,10 +41,10 @@ public final class BftDemo {
         Quorums q = Quorums.forReplicas(REPLICAS.size());
         List<ByzantineNotaryReplica> replicas = new ArrayList<>();
         for (String r : REPLICAS) {
-            replicas.add(new ByzantineNotaryReplica(r, ids.priv(r), ids.directory(), owners,
+            replicas.add(new ByzantineNotaryReplica(r, ids.priv(r), ids.directory(), Set.copyOf(REPLICAS), owners,
                     new InMemoryTransactionLog(), q));
         }
-        ByzantineNotaryCluster cluster = new ByzantineNotaryCluster(q, ids.directory(), replicas);
+        ByzantineNotaryCluster cluster = new ByzantineNotaryCluster(q, ids.directory(), Set.copyOf(REPLICAS), replicas);
         new ArrayList<>(cluster.replicas()).get(3).makeByzantine(ByzantineFault.SILENT);
 
         StringBuilder out = new StringBuilder();
