@@ -48,6 +48,9 @@ public final class ByzantineNotaryCluster {
         Set<String> actual = new java.util.HashSet<>();
         for (ByzantineNotaryReplica r : replicas) {
             actual.add(r.id());
+            if (!r.replicaIds().equals(this.replicaIds)) {
+                throw new IllegalArgumentException("replica " + r.id() + " was configured with a different replica set");
+            }
         }
         if (this.replicaIds.size() != quorums.n() || !this.replicaIds.equals(actual)
                 || actual.size() != replicas.size()) {
@@ -148,7 +151,11 @@ public final class ByzantineNotaryCluster {
         return chosen;
     }
 
-    /** Only signatures from the configured replica set count towards a quorum; user keys in the directory never do. */
+    /**
+     * Only signatures from the configured replica set count towards a quorum; user keys in the directory never do.
+     * Defence in depth: with in-process replicas, whose signer ids are validated at construction, this filter is
+     * unreachable. That holds only for in-process replicas and must be revisited if a remote replica transport is added.
+     */
     private boolean isReplica(String signerId) {
         return replicaIds.contains(signerId);
     }

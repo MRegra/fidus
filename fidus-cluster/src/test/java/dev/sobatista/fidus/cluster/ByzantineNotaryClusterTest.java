@@ -133,4 +133,15 @@ class ByzantineNotaryClusterTest {
         assertThrows(IllegalArgumentException.class, () -> new ByzantineNotaryReplica("alice", fx.priv("alice"),
                 fx.directory, Set.copyOf(fx.replicaIds), OWNERS, new InMemoryTransactionLog(), fx.quorums()));
     }
+
+    @Test
+    void clusterRefusesReplicaBuiltWithAForeignReplicaSet() {
+        List<ByzantineNotaryReplica> rs = fx.replicas(OWNERS);
+        // Same size as the real set and contains its own id, so its own constructor accepts it: but it would
+        // count user signatures in writeBack.
+        rs.set(0, new ByzantineNotaryReplica("N0", fx.priv("N0"), fx.directory,
+                Set.of("N0", "alice", "bob", "carol"), OWNERS, new InMemoryTransactionLog(), fx.quorums()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ByzantineNotaryCluster(fx.quorums(), fx.directory, Set.copyOf(fx.replicaIds), rs));
+    }
 }

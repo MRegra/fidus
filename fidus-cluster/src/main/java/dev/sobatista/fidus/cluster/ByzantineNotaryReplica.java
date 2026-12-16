@@ -49,6 +49,11 @@ public final class ByzantineNotaryReplica {
         this.notary = new SingleNotary(id, key, directory, initialOwners, log);
     }
 
+    /** The replica set this replica was configured with (package-private: the cluster cross-checks it). */
+    Set<String> replicaIds() {
+        return replicaIds;
+    }
+
     public String id() {
         return id;
     }
