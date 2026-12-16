@@ -70,31 +70,19 @@ class ByzantineNotaryClusterTest {
 
     // ---- only the configured replica set may vote; user keys in the shared directory never count ----
 
-    private static final List<String> USERS = List.of("u0", "u1", "u2", "u3");
-
-    /** A "cluster" whose members sign as users: the directory knows them, but they are not configured replicas. */
-    private record UserCluster(ClusterFixtures fx, ByzantineNotaryCluster cluster) { }
-
-    private UserCluster clusterOfUserKeys() {
+    @Test
+    void clusterOfUserKeyReplicasCannotBeConfigured() {
+        // User-keyed "replicas" in a cluster whose replica set names the real replicas: refused at construction,
+        // so a read/write quorum of user signatures can never be assembled.
         ClusterFixtures f = new ClusterFixtures(4, "alice", "u0", "u1", "u2", "u3");
+        Set<String> users = Set.of("u0", "u1", "u2", "u3");
         List<ByzantineNotaryReplica> rs = new ArrayList<>();
-        for (String u : USERS) {
-            rs.add(new ByzantineNotaryReplica(u, f.priv(u), f.directory, Set.copyOf(f.replicaIds), OWNERS,
+        for (String u : users) {
+            rs.add(new ByzantineNotaryReplica(u, f.priv(u), f.directory, users, OWNERS,
                     new InMemoryTransactionLog(), f.quorums()));
         }
-        return new UserCluster(f, new ByzantineNotaryCluster(f.quorums(), f.directory, Set.copyOf(f.replicaIds), rs));
-    }
-
-    @Test
-    void readQuorumOfUserKeysIsRejected() {
-        UserCluster uc = clusterOfUserKeys();
-        assertThrows(QuorumException.class, () -> uc.cluster().stateOfGood(uc.fx().state("alice", "G1", 1)));
-    }
-
-    @Test
-    void writeQuorumOfUserKeysIsRejected() {
-        UserCluster uc = clusterOfUserKeys();
-        assertThrows(QuorumException.class, () -> uc.cluster().intentionToSell(uc.fx().sell("alice", "G1", 1), "u0"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ByzantineNotaryCluster(f.quorums(), f.directory, Set.copyOf(f.replicaIds), rs));
     }
 
     @Test
