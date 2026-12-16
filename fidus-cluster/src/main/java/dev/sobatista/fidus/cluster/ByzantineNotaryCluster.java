@@ -45,6 +45,15 @@ public final class ByzantineNotaryCluster {
         this.quorums = quorums;
         this.directory = directory;
         this.replicaIds = Set.copyOf(replicaIds);
+        Set<String> actual = new java.util.HashSet<>();
+        for (ByzantineNotaryReplica r : replicas) {
+            actual.add(r.id());
+        }
+        if (this.replicaIds.size() != quorums.n() || !this.replicaIds.equals(actual)
+                || actual.size() != replicas.size()) {
+            throw new IllegalArgumentException("replicaIds must be exactly the ids of the " + quorums.n()
+                    + " configured replicas");
+        }
         for (ByzantineNotaryReplica r : replicas) {
             this.replicas.put(r.id(), r);
             net.register(r);

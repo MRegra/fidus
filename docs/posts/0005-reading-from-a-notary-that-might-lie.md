@@ -67,6 +67,9 @@ if (valid < quorums.read()) return false;          // an unvouched write-back is
 return notary.adoptIfNewer(value);
 ```
 
+> **Update (2026-12-16):** later fixed in F-3103 / PR #26 — only configured replica ids count toward a quorum; the
+> snippet above also counted user keys in the shared directory.
+
 The original report listed "the write-back phase of the Byzantine Atomic Register was not implemented" under known
 vulnerabilities. It's the single most skippable-looking part of the whole design — reads *seem* to work without it —
 and it's exactly the part that makes the guarantee real. There's a test that silences a replica through a write, heals

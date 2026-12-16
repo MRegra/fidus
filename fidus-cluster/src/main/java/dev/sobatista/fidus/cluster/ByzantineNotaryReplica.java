@@ -41,6 +41,9 @@ public final class ByzantineNotaryReplica {
                                   TransactionLog log, Quorums quorums) {
         this.id = id;
         this.replicaIds = Set.copyOf(replicaIds);
+        if (this.replicaIds.size() != quorums.n() || !this.replicaIds.contains(id)) {
+            throw new IllegalArgumentException("replicaIds must have " + quorums.n() + " members including " + id);
+        }
         this.quorums = quorums;
         this.directory = directory;
         this.notary = new SingleNotary(id, key, directory, initialOwners, log);

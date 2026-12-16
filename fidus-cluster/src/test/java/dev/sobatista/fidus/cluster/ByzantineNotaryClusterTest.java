@@ -1,15 +1,16 @@
 package dev.sobatista.fidus.cluster;
 
 import dev.sobatista.fidus.crypto.Signed;
+import dev.sobatista.fidus.log.InMemoryTransactionLog;
 import dev.sobatista.fidus.message.TransferCertificate;
 import dev.sobatista.fidus.model.GoodState;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import dev.sobatista.fidus.log.InMemoryTransactionLog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -72,29 +73,28 @@ class ByzantineNotaryClusterTest {
     private static final List<String> USERS = List.of("u0", "u1", "u2", "u3");
 
     /** A "cluster" whose members sign as users: the directory knows them, but they are not configured replicas. */
-    private ByzantineNotaryCluster clusterOfUserKeys() {
+    private record UserCluster(ClusterFixtures fx, ByzantineNotaryCluster cluster) { }
+
+    private UserCluster clusterOfUserKeys() {
         ClusterFixtures f = new ClusterFixtures(4, "alice", "u0", "u1", "u2", "u3");
         List<ByzantineNotaryReplica> rs = new ArrayList<>();
         for (String u : USERS) {
             rs.add(new ByzantineNotaryReplica(u, f.priv(u), f.directory, Set.copyOf(f.replicaIds), OWNERS,
                     new InMemoryTransactionLog(), f.quorums()));
         }
-        fxForUserCluster = f;
-        return new ByzantineNotaryCluster(f.quorums(), f.directory, Set.copyOf(f.replicaIds), rs);
+        return new UserCluster(f, new ByzantineNotaryCluster(f.quorums(), f.directory, Set.copyOf(f.replicaIds), rs));
     }
-
-    private ClusterFixtures fxForUserCluster;
 
     @Test
     void readQuorumOfUserKeysIsRejected() {
-        ByzantineNotaryCluster c = clusterOfUserKeys();
-        assertThrows(QuorumException.class, () -> c.stateOfGood(fxForUserCluster.state("alice", "G1", 1)));
+        UserCluster uc = clusterOfUserKeys();
+        assertThrows(QuorumException.class, () -> uc.cluster().stateOfGood(uc.fx().state("alice", "G1", 1)));
     }
 
     @Test
     void writeQuorumOfUserKeysIsRejected() {
-        ByzantineNotaryCluster c = clusterOfUserKeys();
-        assertThrows(QuorumException.class, () -> c.intentionToSell(fxForUserCluster.sell("alice", "G1", 1), "u0"));
+        UserCluster uc = clusterOfUserKeys();
+        assertThrows(QuorumException.class, () -> uc.cluster().intentionToSell(uc.fx().sell("alice", "G1", 1), "u0"));
     }
 
     @Test
@@ -120,5 +120,29 @@ class ByzantineNotaryClusterTest {
             certificate.add(Signed.sign(newer, r, fx.priv(r)));
         }
         assertEquals(true, rs.get(3).writeBack(newer, certificate));
+    }
+
+    @Test
+    void clusterRejectsReplicaSetThatDoesNotMatchTheReplicas() {
+        List<ByzantineNotaryReplica> rs = fx.replicas(OWNERS);
+        Set<String> oversized = new HashSet<>(fx.replicaIds);
+        oversized.add("alice");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ByzantineNotaryCluster(fx.quorums(), fx.directory, oversized, rs));
+        Set<String> swapped = new HashSet<>(fx.replicaIds);
+        swapped.remove("N3");
+        swapped.add("alice");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ByzantineNotaryCluster(fx.quorums(), fx.directory, swapped, rs));
+    }
+
+    @Test
+    void replicaRejectsOversizedOrForeignReplicaSet() {
+        Set<String> oversized = new HashSet<>(fx.replicaIds);
+        oversized.add("alice");
+        assertThrows(IllegalArgumentException.class, () -> new ByzantineNotaryReplica("N0", fx.priv("N0"),
+                fx.directory, oversized, OWNERS, new InMemoryTransactionLog(), fx.quorums()));
+        assertThrows(IllegalArgumentException.class, () -> new ByzantineNotaryReplica("alice", fx.priv("alice"),
+                fx.directory, Set.copyOf(fx.replicaIds), OWNERS, new InMemoryTransactionLog(), fx.quorums()));
     }
 }
