@@ -58,7 +58,8 @@ A single notary can crash and can lie. Replication fixes both, with two algorith
    A client read gathers each replica's **signed** `GoodState`, keeps the value a read quorum (`2f+1`) agrees on —
    which no `f` liars can fake and which carries the highest version — and then **writes it back**: it sends the
    value plus the quorum of signatures to every replica, and a replica adopts it only if that certificate really
-   carries `2f+1` distinct valid signatures and the value is newer than its own. Write-back is what gives *atomic*
+   carries `2f+1` distinct valid signatures **from configured replicas** (user keys never count) and the value is newer than
+   its own. Write-back is what gives *atomic*
    (not merely regular) semantics — a later read never returns an older value — and it repairs a replica that missed
    the original write.
 

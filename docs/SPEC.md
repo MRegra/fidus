@@ -6,6 +6,8 @@ This is what Fidus promises, in our own words. It targets the IST HDS Notary pro
 
 - A fixed, globally-known set of **users**, each with an RSA key pair. Their public keys live in a `UserDirectory`
   known to everyone. Replicas are identities too, each with its own key pair.
+  Only signatures from the configured replica set count towards a quorum; user keys held in the same directory
+  never vote, however many of them sign.
 - A fixed set of **goods**, each initially owned by one user: a set of `⟨goodId, ownerId⟩` pairs.
 - One logical **notary** (realised as `n` replicas) that certifies transfers.
 

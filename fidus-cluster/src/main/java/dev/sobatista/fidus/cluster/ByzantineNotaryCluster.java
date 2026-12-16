@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The client's view of the notary cluster. A write is disseminated through Byzantine reliable broadcast and
@@ -32,11 +33,30 @@ public final class ByzantineNotaryCluster {
     private final InProcessNetwork net = new InProcessNetwork();
     private final Quorums quorums;
     private final UserDirectory directory;
+    private final Set<String> replicaIds;
     private int counter = 0;
 
-    public ByzantineNotaryCluster(Quorums quorums, UserDirectory directory, List<ByzantineNotaryReplica> replicas) {
+    /**
+     * @param replicaIds the configured replica set: only signatures by these ids count towards a quorum, even
+     *                   though {@code directory} also holds user keys
+     */
+    public ByzantineNotaryCluster(Quorums quorums, UserDirectory directory, Set<String> replicaIds,
+                                  List<ByzantineNotaryReplica> replicas) {
         this.quorums = quorums;
         this.directory = directory;
+        this.replicaIds = Set.copyOf(replicaIds);
+        Set<String> actual = new java.util.HashSet<>();
+        for (ByzantineNotaryReplica r : replicas) {
+            actual.add(r.id());
+            if (!r.replicaIds().equals(this.replicaIds)) {
+                throw new IllegalArgumentException("replica " + r.id() + " was configured with a different replica set");
+            }
+        }
+        if (this.replicaIds.size() != quorums.n() || !this.replicaIds.equals(actual)
+                || actual.size() != replicas.size()) {
+            throw new IllegalArgumentException("replicaIds must be exactly the ids of the " + quorums.n()
+                    + " configured replicas");
+        }
         for (ByzantineNotaryReplica r : replicas) {
             this.replicas.put(r.id(), r);
             net.register(r);
@@ -72,7 +92,7 @@ public final class ByzantineNotaryCluster {
         Map<NotaryException.Reason, Integer> byReason = new HashMap<>();
         for (ByzantineNotaryReplica r : replicas.values()) {
             r.result(broadcastId).ifPresent(sig -> {
-                boolean ok = directory.lookup(sig.signerId()).map(sig::verify).orElse(false);
+                boolean ok = isReplica(sig.signerId()) && directory.lookup(sig.signerId()).map(sig::verify).orElse(false);
                 if (ok) {
                     byPayload.computeIfAbsent(sig.payload(), k -> new ArrayList<>()).add(sig);
                 }
@@ -98,7 +118,7 @@ public final class ByzantineNotaryCluster {
         for (ByzantineNotaryReplica r : replicas.values()) {
             try {
                 Signed<GoodState> s = r.readState(request);
-                boolean ok = directory.lookup(s.signerId()).map(s::verify).orElse(false)
+                boolean ok = isReplica(s.signerId()) && directory.lookup(s.signerId()).map(s::verify).orElse(false)
                         && s.payload().goodId().equals(goodId);
                 if (ok) {
                     responses.add(s);
@@ -129,6 +149,15 @@ public final class ByzantineNotaryCluster {
             r.writeBack(chosen, certificate);
         }
         return chosen;
+    }
+
+    /**
+     * Only signatures from the configured replica set count towards a quorum; user keys in the directory never do.
+     * Defence in depth: with in-process replicas, whose signer ids are validated at construction, this filter is
+     * unreachable. That holds only for in-process replicas and must be revisited if a remote replica transport is added.
+     */
+    private boolean isReplica(String signerId) {
+        return replicaIds.contains(signerId);
     }
 
     private static long distinctSigners(List<Signed<?>> signed) {

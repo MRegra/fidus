@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /** Builds a directory of replica + user keys and wires clusters or raw replicas for the tests. */
@@ -51,13 +52,13 @@ final class ClusterFixtures {
     List<ByzantineNotaryReplica> replicas(Map<String, String> owners) {
         List<ByzantineNotaryReplica> rs = new ArrayList<>();
         for (String id : replicaIds) {
-            rs.add(new ByzantineNotaryReplica(id, priv(id), directory, owners, new InMemoryTransactionLog(), quorums()));
+            rs.add(new ByzantineNotaryReplica(id, priv(id), directory, Set.copyOf(replicaIds), owners, new InMemoryTransactionLog(), quorums()));
         }
         return rs;
     }
 
     ByzantineNotaryCluster cluster(Map<String, String> owners) {
-        return new ByzantineNotaryCluster(quorums(), directory, replicas(owners));
+        return new ByzantineNotaryCluster(quorums(), directory, Set.copyOf(replicaIds), replicas(owners));
     }
 
     Signed<SellRequest> sell(String owner, String good, long seq) {
